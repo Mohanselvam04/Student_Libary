@@ -1,3 +1,5 @@
+mongodb/
+scripts/
 .DS_Store
 Thumbs.db
 ehthumbs.db
@@ -9,7 +11,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
-package-lock.json
+
 yarn.lock
 pnpm-lock.yaml
 
@@ -24,8 +26,7 @@ build/
 dist/
 
 # Logs
-logs
-*.log
+
 
 # Uploaded files
 uploads/
@@ -47,3 +48,4 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
+
