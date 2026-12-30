@@ -1,8 +1,7 @@
 # Node.js
 node_modules/
-package-lock.json
-yarn.lock
 pnpm-lock.yaml
+scripts/
 
 # Environment files (sensitive API keys)
 .env
@@ -22,6 +21,7 @@ logs
 
 # Uploads and generated files
 uploads/
+scripts/*
 
 # IDE files
 .vscode/
@@ -33,4 +33,6 @@ Thumbs.db
 
 .data/
 kill-port.js
+./scripts/test_ai_call.js
+
 
