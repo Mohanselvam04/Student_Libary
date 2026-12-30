@@ -39,30 +39,38 @@ io.on('connection', (socket) => {
   console.log('User connected:', socket.id);
 
   socket.on('join', (userId) => {
-    socket.userId = userId;
-    if (!onlineUsers.has(userId)) {
-      onlineUsers.set(userId, new Set());
+    if (!userId) return;
+    const uid = userId.toString();
+    socket.userId = uid;
+    if (!onlineUsers.has(uid)) {
+      onlineUsers.set(uid, new Set());
     }
-    onlineUsers.get(userId).add(socket.id);
+    onlineUsers.get(uid).add(socket.id);
     io.emit('onlineUsers', Array.from(onlineUsers.keys()));
   });
 
   socket.on('sendMessage', async (data) => {
-    const { senderId, receiverId, content, conversationId } = data;
+    const { senderId, receiverId, content, conversationId, attachments } = data || {};
     const { saveMessageAndSync } = require('./utils/messageStore');
     try {
-      const message = await saveMessageAndSync(senderId, receiverId, content, conversationId);
-      
+      const message = await saveMessageAndSync(
+        senderId,
+        receiverId,
+        content,
+        conversationId,
+        attachments || []
+      );
+
       // Emit newMessage to all socket connections of the receiver
-      const receiverSockets = onlineUsers.get(receiverId);
+      const receiverSockets = onlineUsers.get(receiverId.toString());
       if (receiverSockets) {
         receiverSockets.forEach((sid) => {
           io.to(sid).emit('newMessage', message);
         });
       }
-      
-      // Emit messageSent to all socket connections of the sender (replaces single socket.emit for cross-tab sync)
-      const senderSockets = onlineUsers.get(senderId);
+
+      // Emit messageSent to all socket connections of the sender (for cross-tab sync)
+      const senderSockets = onlineUsers.get(senderId.toString());
       if (senderSockets) {
         senderSockets.forEach((sid) => {
           io.to(sid).emit('messageSent', message);
@@ -72,6 +80,54 @@ io.on('connection', (socket) => {
       }
     } catch (err) {
       socket.emit('error', err.message);
+    }
+  });
+
+  // 2-member typing indicator
+  socket.on('typing', ({ senderId, receiverId }) => {
+    if (!senderId || !receiverId) return;
+    const receiverSockets = onlineUsers.get(receiverId.toString());
+    if (receiverSockets) {
+      receiverSockets.forEach((sid) => {
+        io.to(sid).emit('userTyping', { userId: senderId.toString() });
+      });
+    }
+  });
+
+  socket.on('stopTyping', ({ senderId, receiverId }) => {
+    if (!senderId || !receiverId) return;
+    const receiverSockets = onlineUsers.get(receiverId.toString());
+    if (receiverSockets) {
+      receiverSockets.forEach((sid) => {
+        io.to(sid).emit('userStopTyping', { userId: senderId.toString() });
+      });
+    }
+  });
+
+  // Read receipt for 2-member chat
+  socket.on('markAsRead', async ({ readerId, senderId }) => {
+    if (!readerId || !senderId) return;
+    try {
+      const Message = require('./models/Message');
+      const { getConversationId } = require('./utils/messageStore');
+      const convId = getConversationId(readerId, senderId);
+      const result = await Message.updateMany(
+        { conversationId: convId, receiver: readerId, isRead: false },
+        { isRead: true }
+      );
+      if (result.modifiedCount > 0) {
+        const senderSockets = onlineUsers.get(senderId.toString());
+        if (senderSockets) {
+          senderSockets.forEach((sid) => {
+            io.to(sid).emit('messagesRead', {
+              conversationId: convId,
+              readBy: readerId.toString(),
+            });
+          });
+        }
+      }
+    } catch (err) {
+      console.error('markAsRead error:', err);
     }
   });
 
@@ -90,8 +146,8 @@ io.on('connection', (socket) => {
   });
 });
 
-
 app.set('io', io);
+app.set('onlineUsers', onlineUsers);
 
 const PORT = process.env.PORT || 10000;
 
